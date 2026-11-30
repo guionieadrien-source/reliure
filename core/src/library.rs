@@ -218,6 +218,7 @@ pub fn import_books(backup_root: &Path, sources: &[PathBuf]) -> Result<ImportRep
 /// au même chemin, sans jamais remplacer un fichier existant.
 pub fn send_books(kobo_root: &Path, backup_root: &Path, rels: &[String]) -> Result<usize, String> {
     let mirror = backup_root.join("livres");
+    let meta = crate::meta::load(backup_root);
     let mut n = 0;
     for rel in rels {
         let rp = Path::new(rel);
@@ -233,7 +234,19 @@ pub fn send_books(kobo_root: &Path, backup_root: &Path, rels: &[String]) -> Resu
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::copy(&src, &dst).map_err(|e| format!("Copie de {rel} impossible : {e}"))?;
+        // Titre/auteur choisis dans Reliure : écrits dans la copie envoyée (jamais dans la sauvegarde).
+        let bm = meta.books.get(rel.as_str());
+        let t = bm.and_then(|b| b.title.as_deref());
+        let a = bm.and_then(|b| b.author.as_deref());
+        let is_epub = rp.extension().map(|e| e.eq_ignore_ascii_case("epub")).unwrap_or(false);
+        if is_epub && (t.is_some() || a.is_some()) {
+            if crate::epub::rewrite(&src, &dst, t, a).is_err() {
+                let _ = fs::remove_file(&dst);
+                fs::copy(&src, &dst).map_err(|e| format!("Copie de {rel} impossible : {e}"))?;
+            }
+        } else {
+            fs::copy(&src, &dst).map_err(|e| format!("Copie de {rel} impossible : {e}"))?;
+        }
         n += 1;
     }
     Ok(n)

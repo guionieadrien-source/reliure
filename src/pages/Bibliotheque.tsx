@@ -179,7 +179,7 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
               {dossiers.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </p>
-          <p className="soft">Ces informations restent dans Reliure : le fichier du livre et la Kobo ne changent pas, et les notes non plus.</p>
+          <p className="soft">Dans Reliure, le titre et l'auteur changent tout de suite. Pour un livre pas encore sur la liseuse, ils seront aussi écrits dans le livre à l'envoi, donc la Kobo les affichera. Pour un livre déjà sur la liseuse, rien ne change là-bas (tes notes ne risquent rien).</p>
           <button onClick={async () => { if (await action("library_set_book", { rel: b.rel, title: fTitre, author: fAuteur, folder: fDossier })) setEditRel(null); }}>Enregistrer</button>{" "}
           <button className="secondary" onClick={() => setEditRel(null)}>Annuler</button>
         </div>
