@@ -45,3 +45,4 @@ button:disabled { opacity:.6; cursor:default; }
 .note { background:#fff; border:1px solid #E7E1D4; border-radius:14px; padding:14px 18px; margin:10px 0; }
 .surligne { background:#F6E3A1; padding:4px 8px; border-radius:6px; display:inline; line-height:1.7; }
 .perso { margin-top:10px; font-style:italic; }
+.case { width:22px; height:22px; accent-color:var(--vert); flex-shrink:0; }

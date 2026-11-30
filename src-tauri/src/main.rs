@@ -2,7 +2,7 @@
 
 use reliure_core::backup::{self, BackupSummary};
 use reliure_core::kobo::{self, KoboStatus};
-use reliure_core::library::{self, LibBook, NoteItem};
+use reliure_core::library::{self, ImportReport, LibBook, NoteItem};
 use reliure_core::restore::{self, BooksPlan, NotesPlan};
 
 fn tmp_dir() -> std::path::PathBuf {
@@ -107,18 +107,48 @@ fn library_export(rel: String) -> Result<String, String> {
     library::export_markdown(&backup::default_backup_root(), &rel).map(|p| p.display().to_string())
 }
 
-/// Ouvre un dossier dans le Finder / l'Explorateur.
+/// Montre un fichier ou un dossier dans le Finder / l'Explorateur
+/// (sans l'ouvrir : aucune autre appli ne se lance).
 #[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
-    let dir = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
     #[cfg(target_os = "macos")]
-    let prog = "open";
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg("-R").arg(p); // « révéler dans le Finder »
+        c
+    };
     #[cfg(target_os = "windows")]
-    let prog = "explorer";
+    let mut cmd = {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(format!("/select,{}", p.display()));
+        c
+    };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let prog = "xdg-open";
-    std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(if p.is_dir() { p } else { p.parent().unwrap_or(p) });
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Ajoute des ePub (choisis par l'utilisatrice) à la bibliothèque sur l'ordinateur.
+#[tauri::command]
+fn library_import(paths: Vec<String>) -> Result<ImportReport, String> {
+    let list: Vec<std::path::PathBuf> = paths.into_iter().map(Into::into).collect();
+    library::import_books(&backup::default_backup_root(), &list)
+}
+
+/// Envoie sur la liseuse les livres choisis (jamais d'écrasement, même chemin).
+#[tauri::command]
+async fn library_send(rels: Vec<String>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = kobo_or_err()?;
+        library::send_books(&root, &backup::default_backup_root(), &rels)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Historique des sauvegardes, la plus récente d'abord.
@@ -135,7 +165,8 @@ fn backup_folder() -> String {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder, library_import, library_send])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }

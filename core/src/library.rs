@@ -18,6 +18,9 @@ pub struct LibBook {
     /// `None` = liseuse non connectée (on ne sait pas).
     pub on_kobo: Option<bool>,
     pub notes: usize,
+    /// État de lecture dans la Kobo : 0 = non lu, 1 = en cours, 2 = lu. `None` = inconnu.
+    pub read_status: Option<i64>,
+    pub percent: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -42,6 +45,30 @@ fn stem(rel: &str) -> String {
     Path::new(name).file_stem().map(|s| s.to_string_lossy().to_string()).filter(|_| name.contains('.') && !name.ends_with(".kepub")).unwrap_or_else(|| name.to_string())
 }
 
+/// État de lecture de chaque livre, lu dans la copie de la base de la DERNIÈRE sauvegarde.
+/// Si les colonnes n'existent pas (autre firmware), on renvoie « inconnu » sans rien casser.
+fn read_states(backup_root: &Path) -> HashMap<String, (i64, Option<i64>)> {
+    let mut out = HashMap::new();
+    let Some(last) = crate::backup::list_backups(backup_root).into_iter().next() else { return out };
+    let db = backup_root.join(&last.folder).join("KoboReader.sqlite");
+    let Ok(con) = rusqlite::Connection::open(&db) else { return out };
+    let with_percent = con.prepare("SELECT ContentID, ReadStatus, ___PercentRead FROM content WHERE ContentType = 6");
+    if let Ok(mut st) = with_percent {
+        if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<i64>>(2)?))) {
+            for (id, rs, pc) in rows.flatten() {
+                out.insert(id, (rs.unwrap_or(0), pc));
+            }
+        }
+    } else if let Ok(mut st) = con.prepare("SELECT ContentID, ReadStatus FROM content WHERE ContentType = 6") {
+        if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?))) {
+            for (id, rs) in rows.flatten() {
+                out.insert(id, (rs.unwrap_or(0), None));
+            }
+        }
+    }
+    out
+}
+
 pub fn list_library(backup_root: &Path, kobo_root: Option<&Path>) -> Vec<LibBook> {
     let (saved, titles) = saved_bookmarks(backup_root);
     let mut per_book: HashMap<String, usize> = HashMap::new();
@@ -50,6 +77,7 @@ pub fn list_library(backup_root: &Path, kobo_root: Option<&Path>) -> Vec<LibBook
             *per_book.entry(v.to_string()).or_default() += 1;
         }
     }
+    let states = read_states(backup_root);
     let mirror = backup_root.join("livres");
     let mut out: Vec<LibBook> = kobo::iter_books(&mirror)
         .into_iter()
@@ -61,6 +89,8 @@ pub fn list_library(backup_root: &Path, kobo_root: Option<&Path>) -> Vec<LibBook
                 size: fs::metadata(&full).map(|m| m.len()).unwrap_or(0),
                 on_kobo: kobo_root.map(|k| k.join(&rel).is_file()),
                 notes: per_book.get(&vol).copied().unwrap_or(0),
+                read_status: states.get(&vol).map(|x| x.0),
+                percent: states.get(&vol).and_then(|x| x.1),
                 rel: rel_s,
             }
         })
@@ -125,6 +155,84 @@ pub fn export_markdown(backup_root: &Path, rel: &str) -> Result<PathBuf, String>
     Ok(path)
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub struct ImportReport {
+    pub imported: Vec<String>,
+    pub skipped: Vec<String>,
+}
+
+fn is_book(p: &Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| kobo::BOOK_EXT.contains(&e.to_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+/// Nom libre dans `livres/` : si le nom existe déjà, on ajoute « (2) », « (3) »…
+/// (jamais d'écrasement, règle 4).
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) => (&name[..i], &name[i..]),
+        None => (name, ""),
+    };
+    let mut n = 2;
+    loop {
+        let p = dir.join(format!("{stem} ({n}){ext}"));
+        if !p.exists() {
+            return p;
+        }
+        n += 1;
+    }
+}
+
+/// Ajoute des livres choisis par l'utilisatrice à la bibliothèque (miroir) sur l'ordinateur.
+/// Ne touche pas à la liseuse. Les fichiers qui ne sont pas des livres sont ignorés.
+pub fn import_books(backup_root: &Path, sources: &[PathBuf]) -> Result<ImportReport, String> {
+    let dir = backup_root.join("livres");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut rep = ImportReport { imported: vec![], skipped: vec![] };
+    for src in sources {
+        let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if !src.is_file() || !is_book(src) || name.starts_with('.') {
+            rep.skipped.push(name);
+            continue;
+        }
+        let dst = free_name(&dir, &name);
+        fs::copy(src, &dst).map_err(|e| format!("Copie de {name} impossible : {e}"))?;
+        rep.imported.push(dst.file_name().unwrap().to_string_lossy().to_string());
+    }
+    Ok(rep)
+}
+
+/// Envoie sur la liseuse les livres choisis (identifiés par leur chemin relatif),
+/// au même chemin, sans jamais remplacer un fichier existant.
+pub fn send_books(kobo_root: &Path, backup_root: &Path, rels: &[String]) -> Result<usize, String> {
+    let mirror = backup_root.join("livres");
+    let mut n = 0;
+    for rel in rels {
+        let rp = Path::new(rel);
+        // Pas de chemin absolu ni de « .. » : on reste dans la bibliothèque.
+        if rp.is_absolute() || rp.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err(format!("Chemin refusé : {rel}"));
+        }
+        let src = mirror.join(rp);
+        let dst = kobo_root.join(rp);
+        if !src.is_file() || dst.exists() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::copy(&src, &dst).map_err(|e| format!("Copie de {rel} impossible : {e}"))?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,9 +244,9 @@ mod tests {
         fs::create_dir_all(dir.join(".kobo")).unwrap();
         let con = Connection::open(dir.join(kobo::DB_RELATIVE)).unwrap();
         con.execute_batch(
-            "CREATE TABLE content (ContentID TEXT, ContentType TEXT, Title TEXT);
+            "CREATE TABLE content (ContentID TEXT, ContentType TEXT, Title TEXT, ReadStatus INTEGER, ___PercentRead INTEGER);
              CREATE TABLE Bookmark (BookmarkID TEXT, VolumeID TEXT, ContentID TEXT, Text TEXT, Annotation TEXT, DateCreated TEXT, Type TEXT);
-             INSERT INTO content VALUES ('file:///mnt/onboard/a.epub','6','Le Livre A');
+             INSERT INTO content VALUES ('file:///mnt/onboard/a.epub','6','Le Livre A',1,42);
              INSERT INTO Bookmark VALUES ('n1','file:///mnt/onboard/a.epub','c','Un beau passage','','2026-11-02T10:00:00Z','highlight');
              INSERT INTO Bookmark VALUES ('n2','file:///mnt/onboard/a.epub','c','Autre passage','Ma réflexion','2026-11-03T10:00:00Z','note');
              INSERT INTO Bookmark VALUES ('n3','file:///mnt/onboard/a.epub','c','','','2026-11-04T10:00:00Z','dogear');",
@@ -159,6 +267,9 @@ mod tests {
         assert_eq!(lib.len(), 2);
         let a = lib.iter().find(|x| x.rel == "a.epub").unwrap();
         assert_eq!((a.title.as_str(), a.notes, a.on_kobo), ("Le Livre A", 3, Some(true)));
+        assert_eq!((a.read_status, a.percent), (Some(1), Some(42))); // en cours, 42 %
+        let c0 = lib.iter().find(|x| x.rel.starts_with("Dossier/")).unwrap();
+        assert_eq!(c0.read_status, None); // livre inconnu de la base : état inconnu
         let c = lib.iter().find(|x| x.rel.starts_with("Dossier/")).unwrap();
         assert_eq!(c.title, "Sans titre connu, & co"); // repli sur le nom du fichier
         // Livre supprimé de la liseuse : « sauvegardé seulement »
@@ -181,5 +292,30 @@ mod tests {
         assert!(md.contains("**Ma note :** Ma réflexion"));
         assert!(!md.contains("dogear"));
         assert!(export_markdown(&b, "Dossier/Sans titre connu, & co.epub").is_err()); // pas de notes
+    }
+    #[test]
+    fn import_puis_envoi_sans_ecrasement() {
+        let t = tempdir().unwrap();
+        let (k, b) = (t.path().join("K"), t.path().join("R"));
+        fs::create_dir_all(&k).unwrap();
+        let src = t.path().join("Téléchargements");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("Nouveau, livre & co.epub"), b"nouveau").unwrap();
+        fs::write(src.join("notes.docx"), b"pas un livre").unwrap();
+        let rep = import_books(&b, &[src.join("Nouveau, livre & co.epub"), src.join("notes.docx")]).unwrap();
+        assert_eq!(rep.imported, vec!["Nouveau, livre & co.epub".to_string()]);
+        assert_eq!(rep.skipped, vec!["notes.docx".to_string()]);
+        // Même nom : jamais d'écrasement
+        let rep2 = import_books(&b, &[src.join("Nouveau, livre & co.epub")]).unwrap();
+        assert_eq!(rep2.imported, vec!["Nouveau, livre & co (2).epub".to_string()]);
+        // Envoi sur la liseuse
+        assert_eq!(send_books(&k, &b, &["Nouveau, livre & co.epub".to_string()]).unwrap(), 1);
+        assert_eq!(fs::read(k.join("Nouveau, livre & co.epub")).unwrap(), b"nouveau");
+        // Rejouer ne remplace rien
+        fs::write(k.join("Nouveau, livre & co.epub"), b"modifie sur la liseuse").unwrap();
+        assert_eq!(send_books(&k, &b, &["Nouveau, livre & co.epub".to_string()]).unwrap(), 0);
+        assert_eq!(fs::read(k.join("Nouveau, livre & co.epub")).unwrap(), b"modifie sur la liseuse");
+        // Chemin dangereux refusé
+        assert!(send_books(&k, &b, &["../evil.epub".to_string()]).is_err());
     }
 }
