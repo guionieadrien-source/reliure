@@ -24,9 +24,37 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dossiers, setDossiers] = useState<string[]>([]);
+  const [dossier, setDossier] = useState<string | null>(null); // null = tous ; "" = sans dossier
+  const [editRel, setEditRel] = useState<string | null>(null);
+  const [fTitre, setFTitre] = useState("");
+  const [fAuteur, setFAuteur] = useState("");
+  const [fDossier, setFDossier] = useState("");
+  const [nouveau, setNouveau] = useState<string | null>(null);
+  const [renom, setRenom] = useState<string | null>(null);
 
   function reload() {
     invoke<LibBook[]>("library_list").then(setBooks);
+    invoke<string[]>("library_folders").then(setDossiers);
+  }
+
+  async function action(cmd: string, args: Record<string, unknown>): Promise<boolean> {
+    setError(null);
+    try {
+      await invoke(cmd, args);
+      reload();
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    }
+  }
+
+  function ouvrirEdition(b: LibBook) {
+    setEditRel(b.rel);
+    setFTitre(b.title);
+    setFAuteur(b.author ?? "");
+    setFDossier(b.folder ?? "");
   }
   useEffect(reload, []);
 
@@ -76,7 +104,8 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
 
   const connected = books?.some((b) => b.on_kobo !== null) ?? false;
   const shown = (books ?? []).filter((b) => {
-    if (q && !(b.title + " " + b.rel).toLowerCase().includes(q.toLowerCase())) return false;
+    if (dossier !== null && (b.folder ?? "") !== dossier) return false;
+    if (q && !(b.title + " " + (b.author ?? "") + " " + b.rel).toLowerCase().includes(q.toLowerCase())) return false;
     if (filtre === "nonlus") return b.read_status === 0;
     if (filtre === "encours") return b.read_status === 1;
     if (filtre === "lus") return b.read_status === 2;
@@ -103,18 +132,68 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
           <button key={id} className={"chip" + (filtre === id ? " on" : "")} onClick={() => setFiltre(id)}>{label}</button>
         ))}
       </div>
+      <div className="steps">
+        <button className={"chip" + (dossier === null ? " on" : "")} onClick={() => setDossier(null)}>Tous les dossiers</button>
+        {dossiers.map((d) => (
+          <button key={d} className={"chip" + (dossier === d ? " on" : "")} onClick={() => { setDossier(d); setRenom(null); }}>{d}</button>
+        ))}
+        <button className={"chip" + (dossier === "" ? " on" : "")} onClick={() => setDossier("")}>Sans dossier</button>
+        {nouveau === null ? (
+          <button className="chip" onClick={() => setNouveau("")}>+ Nouveau dossier</button>
+        ) : (
+          <span>
+            <input autoFocus placeholder="Nom du dossier" value={nouveau} onChange={(e) => setNouveau(e.target.value)} />{" "}
+            <button onClick={async () => { if (await action("folder_create", { name: nouveau })) setNouveau(null); }}>Créer</button>{" "}
+            <button className="secondary" onClick={() => setNouveau(null)}>Annuler</button>
+          </span>
+        )}
+      </div>
+      {dossier && (
+        <p className="soft">
+          {renom === null ? (
+            <>
+              Dossier « {dossier} » :{" "}
+              <a className="lien" onClick={() => setRenom(dossier)}>renommer</a>
+              {" · "}
+              <a className="lien" onClick={async () => { if (window.confirm(`Supprimer le dossier « ${dossier} » ? Les livres ne sont pas supprimés, ils passent « sans dossier ».`)) { if (await action("folder_delete", { name: dossier })) setDossier(null); } }}>supprimer</a>
+            </>
+          ) : (
+            <>
+              <input value={renom} onChange={(e) => setRenom(e.target.value)} />{" "}
+              <button onClick={async () => { if (await action("folder_rename", { old: dossier, new: renom })) { setDossier(renom); setRenom(null); } }}>Enregistrer</button>{" "}
+              <button className="secondary" onClick={() => setRenom(null)}>Annuler</button>
+            </>
+          )}
+        </p>
+      )}
       {books && books.length === 0 && <p>Aucun livre sauvegardé pour l'instant. Fais une sauvegarde depuis « Ma liseuse ».</p>}
       {filtre === "seulement" && !connected && <div className="warn">Branche la liseuse pour savoir quels livres n'y sont plus.</div>}
-      {shown.map((b) => (
+      {shown.map((b) => editRel === b.rel ? (
+        <div className="row livre" key={b.rel} style={{ display: "block" }}>
+          <p><label className="soft">Titre</label><br /><input style={{ width: "100%" }} value={fTitre} onChange={(e) => setFTitre(e.target.value)} /></p>
+          <p><label className="soft">Auteur</label><br /><input style={{ width: "100%" }} value={fAuteur} onChange={(e) => setFAuteur(e.target.value)} /></p>
+          <p>
+            <label className="soft">Dossier</label><br />
+            <select value={fDossier} onChange={(e) => setFDossier(e.target.value)}>
+              <option value="">Sans dossier</option>
+              {dossiers.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </p>
+          <p className="soft">Ces informations restent dans Reliure : le fichier du livre et la Kobo ne changent pas, et les notes non plus.</p>
+          <button onClick={async () => { if (await action("library_set_book", { rel: b.rel, title: fTitre, author: fAuteur, folder: fDossier })) setEditRel(null); }}>Enregistrer</button>{" "}
+          <button className="secondary" onClick={() => setEditRel(null)}>Annuler</button>
+        </div>
+      ) : (
         <div className="row livre" key={b.rel}>
           {b.on_kobo === false && (
             <input type="checkbox" className="case" checked={choisis.has(b.rel)} onChange={() => toggle(b.rel)} />
           )}
           <div style={{ flex: 1 }}>
             <strong>{b.title}</strong>
-            <div className="soft">{b.rel}</div>
+            <div className="soft">{[b.author, b.folder].filter(Boolean).join(" · ") || b.rel}</div>
           </div>
           <div className="droite">
+            <a className="lien" onClick={() => ouvrirEdition(b)}>Modifier</a>
             {etat(b) && <span className="soft">{etat(b)}</span>}
             {b.notes > 0 && <span className="soft">{b.notes} note(s)</span>}
             {b.on_kobo === true && <span className="pill ok">Sur la liseuse</span>}

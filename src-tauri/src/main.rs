@@ -163,12 +163,37 @@ fn backup_folder() -> String {
     backup::default_backup_root().display().to_string()
 }
 
+#[tauri::command]
+fn library_folders() -> Vec<String> {
+    reliure_core::meta::folders(&backup::default_backup_root())
+}
+
+#[tauri::command]
+fn library_set_book(rel: String, title: String, author: String, folder: String) -> Result<(), String> {
+    reliure_core::meta::set_book(&backup::default_backup_root(), &rel, &title, &author, &folder)
+}
+
+#[tauri::command]
+fn folder_create(name: String) -> Result<(), String> {
+    reliure_core::meta::create_folder(&backup::default_backup_root(), &name)
+}
+
+#[tauri::command]
+fn folder_rename(old: String, new: String) -> Result<(), String> {
+    reliure_core::meta::rename_folder(&backup::default_backup_root(), &old, &new)
+}
+
+#[tauri::command]
+fn folder_delete(name: String) -> Result<(), String> {
+    reliure_core::meta::delete_folder(&backup::default_backup_root(), &name)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder, library_import, library_send])
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder, library_import, library_send, library_folders, library_set_book, folder_create, folder_rename, folder_delete])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }

@@ -21,6 +21,8 @@ pub struct LibBook {
     /// État de lecture dans la Kobo : 0 = non lu, 1 = en cours, 2 = lu. `None` = inconnu.
     pub read_status: Option<i64>,
     pub percent: Option<i64>,
+    pub author: Option<String>,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -78,14 +80,18 @@ pub fn list_library(backup_root: &Path, kobo_root: Option<&Path>) -> Vec<LibBook
         }
     }
     let states = read_states(backup_root);
+    let meta = crate::meta::load(backup_root);
     let mirror = backup_root.join("livres");
     let mut out: Vec<LibBook> = kobo::iter_books(&mirror)
         .into_iter()
         .map(|(rel, full)| {
             let rel_s = rel_string(&rel);
             let vol = volume_id(&rel_s);
+            let bm = meta.books.get(&rel_s).cloned().unwrap_or_default();
             LibBook {
-                title: titles.get(&vol).cloned().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem(&rel_s)),
+                title: bm.title.clone().or_else(|| titles.get(&vol).cloned().filter(|t| !t.trim().is_empty())).unwrap_or_else(|| stem(&rel_s)),
+                author: bm.author.clone(),
+                folder: bm.folder.clone(),
                 size: fs::metadata(&full).map(|m| m.len()).unwrap_or(0),
                 on_kobo: kobo_root.map(|k| k.join(&rel).is_file()),
                 notes: per_book.get(&vol).copied().unwrap_or(0),
