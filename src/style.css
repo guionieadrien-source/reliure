@@ -33,3 +33,15 @@ button:disabled { opacity:.6; cursor:default; }
 .liste { background:#fff; border:1px solid #E7E1D4; border-radius:14px; padding:6px 18px; max-height:300px; overflow:auto; margin:12px 0; }
 .liste div { padding:8px 0; border-bottom:1px solid #F1ECDF; font-size:15px; }
 .liste div:last-child { border-bottom:0; }
+.search { width:100%; min-height:44px; padding:0 16px; border-radius:12px; border:1px solid #D9D2C2; background:#fff; font-size:16px; margin:8px 0; }
+.chip { background:#EEE9DC; color:#5C5547; min-height:36px; padding:0 14px; border-radius:999px; font-size:14px; font-weight:500; }
+.chip.on { background:var(--vert); color:#fff; }
+.row.livre { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.droite { display:flex; align-items:center; gap:12px; flex-shrink:0; }
+.deux { display:grid; grid-template-columns:280px 1fr; gap:24px; align-items:start; }
+.gauche { max-height:70vh; }
+.choix { padding:10px 8px; border-radius:10px; cursor:pointer; border-bottom:0 !important; }
+.choix.on { background:#E3F0EA; }
+.note { background:#fff; border:1px solid #E7E1D4; border-radius:14px; padding:14px 18px; margin:10px 0; }
+.surligne { background:#F6E3A1; padding:4px 8px; border-radius:6px; display:inline; line-height:1.7; }
+.perso { margin-top:10px; font-style:italic; }

@@ -2,6 +2,7 @@
 
 use reliure_core::backup::{self, BackupSummary};
 use reliure_core::kobo::{self, KoboStatus};
+use reliure_core::library::{self, LibBook, NoteItem};
 use reliure_core::restore::{self, BooksPlan, NotesPlan};
 
 fn tmp_dir() -> std::path::PathBuf {
@@ -83,6 +84,43 @@ async fn restore_apply_notes() -> Result<usize, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Bibliothèque sauvegardée ; l'état « sur la liseuse » n'est connu que si elle est branchée.
+#[tauri::command]
+async fn library_list() -> Vec<LibBook> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let k = kobo::detect();
+        library::list_library(&backup::default_backup_root(), k.as_deref())
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Surlignages et notes d'un livre, d'après toutes les sauvegardes.
+#[tauri::command]
+fn library_notes(rel: String) -> Vec<NoteItem> {
+    library::notes_for_book(&backup::default_backup_root(), &rel)
+}
+
+/// Écrit le fichier Markdown des notes d'un livre et renvoie son chemin.
+#[tauri::command]
+fn library_export(rel: String) -> Result<String, String> {
+    library::export_markdown(&backup::default_backup_root(), &rel).map(|p| p.display().to_string())
+}
+
+/// Ouvre un dossier dans le Finder / l'Explorateur.
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    let dir = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
+    #[cfg(target_os = "macos")]
+    let prog = "open";
+    #[cfg(target_os = "windows")]
+    let prog = "explorer";
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let prog = "xdg-open";
+    std::process::Command::new(prog).arg(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Historique des sauvegardes, la plus récente d'abord.
 #[tauri::command]
 fn list_backups() -> Vec<BackupSummary> {
@@ -97,7 +135,7 @@ fn backup_folder() -> String {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes])
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }

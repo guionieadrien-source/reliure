@@ -5,3 +5,4 @@ pub mod backup;
 pub mod eject;
 pub mod restore;
 pub mod kobo;
+pub mod library;

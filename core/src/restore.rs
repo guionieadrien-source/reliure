@@ -79,12 +79,12 @@ pub struct NotesPlan {
     pub schema_problem: Option<String>,
 }
 
-type Row = serde_json::Map<String, Value>;
+pub(crate) type Row = serde_json::Map<String, Value>;
 
 /// Toutes les notes de TOUTES les sauvegardes, dédoublonnées par BookmarkID
 /// (la plus récente l'emporte). Ainsi une sauvegarde faite après une perte
 /// n'efface pas ce que les précédentes avaient gardé (règle 4).
-fn saved_bookmarks(backup_root: &Path) -> (Vec<Row>, HashMap<String, String>) {
+pub(crate) fn saved_bookmarks(backup_root: &Path) -> (Vec<Row>, HashMap<String, String>) {
     let mut folders: Vec<String> = backup::list_backups(backup_root).into_iter().map(|b| b.folder).collect();
     folders.sort(); // anciennes d'abord : les récentes écrasent
     let mut by_id: HashMap<String, Row> = HashMap::new();

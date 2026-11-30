@@ -3,6 +3,8 @@ import Liseuse from "./pages/Liseuse";
 import Sauvegardes from "./pages/Sauvegardes";
 import Bientot from "./pages/Bientot";
 import Restauration from "./pages/Restauration";
+import Bibliotheque from "./pages/Bibliotheque";
+import Notes from "./pages/Notes";
 
 const MENU = [
   { id: "liseuse", label: "Ma liseuse", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M10 18h4" },
@@ -33,8 +35,8 @@ export default function App() {
         {page === "liseuse" && <Liseuse goTo={setPage} />}
         {page === "sauvegardes" && <Sauvegardes goTo={setPage} />}
         {page === "restauration" && <Restauration goTo={setPage} />}
-        {page === "bibliotheque" && <Bientot titre="Bibliothèque" />}
-        {page === "notes" && <Bientot titre="Notes et surlignages" />}
+        {page === "bibliotheque" && <Bibliotheque goTo={setPage} />}
+        {page === "notes" && <Notes />}
         {page === "reglages" && <Bientot titre="Réglages" />}
       </main>
     </div>

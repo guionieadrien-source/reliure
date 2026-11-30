@@ -31,3 +31,6 @@ export type NotesPlan = {
   schema_ok: boolean;
   schema_problem: string | null;
 };
+
+export type LibBook = { rel: string; title: string; size: number; on_kobo: boolean | null; notes: number };
+export type NoteItem = { kind: string; text: string; annotation: string; date: string };
