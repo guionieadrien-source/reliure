@@ -19,3 +19,15 @@ export type Backup = {
   bookmarks_total: number;
   new_bookmarks: number;
 };
+
+export type BooksPlan = { in_backup: number; already_on_kobo: number; to_restore: string[] };
+export type NotePreview = { book: string; kind: string; text: string };
+export type NotesPlan = {
+  in_backup: number;
+  already_on_kobo: number;
+  to_restore: NotePreview[];
+  impossible: number;
+  impossible_books: string[];
+  schema_ok: boolean;
+  schema_problem: string | null;
+};

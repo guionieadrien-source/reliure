@@ -2,6 +2,7 @@ import { useState } from "react";
 import Liseuse from "./pages/Liseuse";
 import Sauvegardes from "./pages/Sauvegardes";
 import Bientot from "./pages/Bientot";
+import Restauration from "./pages/Restauration";
 
 const MENU = [
   { id: "liseuse", label: "Ma liseuse", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M10 18h4" },
@@ -11,7 +12,7 @@ const MENU = [
   { id: "reglages", label: "Réglages", icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3" },
 ] as const;
 
-export type PageId = (typeof MENU)[number]["id"];
+export type PageId = (typeof MENU)[number]["id"] | "restauration";
 
 export default function App() {
   const [page, setPage] = useState<PageId>("liseuse");
@@ -30,7 +31,8 @@ export default function App() {
       </nav>
       <main>
         {page === "liseuse" && <Liseuse goTo={setPage} />}
-        {page === "sauvegardes" && <Sauvegardes />}
+        {page === "sauvegardes" && <Sauvegardes goTo={setPage} />}
+        {page === "restauration" && <Restauration goTo={setPage} />}
         {page === "bibliotheque" && <Bientot titre="Bibliothèque" />}
         {page === "notes" && <Bientot titre="Notes et surlignages" />}
         {page === "reglages" && <Bientot titre="Réglages" />}

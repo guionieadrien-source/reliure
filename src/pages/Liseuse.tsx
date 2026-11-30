@@ -77,7 +77,7 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
           <h2 className="big">{last ? "Ta dernière sauvegarde date du " + last.date + "." : "Pas encore de sauvegarde."}</h2>
           <div className="cards">
             <div className="card"><b>{status.books}</b>livres</div>
-            <div className="card"><b>{status.highlights + status.notes}</b>surlignages et notes</div>
+            <div className="card"><b>{status.highlights + status.notes + status.other_marks}</b>notes, surlignages et marque-pages</div>
             <div className="card"><b>{status.firmware ?? "?"}</b>version de la liseuse</div>
           </div>
           {!status.schema_ok && (
@@ -91,7 +91,7 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
           </p>
           {done && (
             <div className="good">
-              Sauvegarde terminée : {done.books_on_kobo} livres ({done.books_copied} nouveaux copiés), {done.bookmarks_total} notes et surlignages
+              Sauvegarde terminée : {done.books_on_kobo} livres ({done.books_copied} nouveaux copiés), {done.bookmarks_total} notes, surlignages et marque-pages
               ({done.new_bookmarks} nouveaux).{" "}
               <a onClick={() => goTo("sauvegardes")}>Voir l'historique</a>
             </div>
@@ -105,6 +105,9 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
         </>
       )}
       {error && <div className="warn">{error}</div>}
+      <p className="soft">
+        Liseuse neuve ou vidée ? <a className="lien" onClick={() => goTo("restauration")}>Restaurer sur une nouvelle liseuse</a>
+      </p>
       {!status && (
         <p>
           <button className="secondary" onClick={refresh} disabled={loading}>{loading ? "Recherche…" : "Chercher la liseuse"}</button>

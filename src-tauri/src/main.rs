@@ -2,6 +2,7 @@
 
 use reliure_core::backup::{self, BackupSummary};
 use reliure_core::kobo::{self, KoboStatus};
+use reliure_core::restore::{self, BooksPlan, NotesPlan};
 
 fn tmp_dir() -> std::path::PathBuf {
     std::env::temp_dir().join("reliure-lecture")
@@ -46,6 +47,42 @@ async fn eject_kobo() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+fn kobo_or_err() -> Result<std::path::PathBuf, String> {
+    kobo::detect().ok_or_else(|| "Liseuse introuvable. Branche-la et appuie sur « Se connecter ».".to_string())
+}
+
+/// Restauration, étape 1 (simulation) : livres manquants sur la liseuse.
+#[tauri::command]
+async fn restore_plan_books() -> Result<BooksPlan, String> {
+    tauri::async_runtime::spawn_blocking(|| Ok(restore::plan_books(&kobo_or_err()?, &backup::default_backup_root())))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Restauration, étape 1 : remet les livres manquants (même chemin).
+#[tauri::command]
+async fn restore_apply_books() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(|| restore::apply_books(&kobo_or_err()?, &backup::default_backup_root()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Restauration, étape 3 (simulation) : notes manquantes.
+#[tauri::command]
+async fn restore_plan_notes() -> Result<NotesPlan, String> {
+    tauri::async_runtime::spawn_blocking(|| restore::plan_notes(&kobo_or_err()?, &backup::default_backup_root(), &tmp_dir()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Restauration, étape 3 : remet les notes manquantes.
+#[tauri::command]
+async fn restore_apply_notes() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(|| restore::apply_notes(&kobo_or_err()?, &backup::default_backup_root(), &tmp_dir()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Historique des sauvegardes, la plus récente d'abord.
 #[tauri::command]
 fn list_backups() -> Vec<BackupSummary> {
@@ -60,7 +97,7 @@ fn backup_folder() -> String {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo])
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }
