@@ -2,4 +2,5 @@
 //! Règle n°1 : ce module ne modifie JAMAIS la liseuse (lecture seule).
 
 pub mod backup;
+pub mod eject;
 pub mod kobo;

@@ -24,3 +24,4 @@ button { min-height:44px; padding:0 22px; border-radius:12px; border:0; backgrou
 button.secondary { background:#fff; color:var(--vert); border:1px solid var(--vert); }
 button:disabled { opacity:.6; cursor:default; }
 .row { background:#fff; border:1px solid #E7E1D4; border-radius:14px; padding:16px 20px; margin:10px 0; }
+.actions { display:flex; gap:12px; flex-wrap:wrap; }

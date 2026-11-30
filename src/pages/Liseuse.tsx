@@ -10,6 +10,7 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<Backup | null>(null);
+  const [ejected, setEjected] = useState(false);
 
   async function refresh() {
     setLoading(true);
@@ -39,8 +40,32 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
     setSaving(false);
   }
 
+  async function eject() {
+    setError(null);
+    try {
+      await invoke("eject_kobo");
+      setEjected(true);
+      setStatus(null);
+      setDone(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  // Détection automatique : on vérifie toutes les 3 s si la liseuse est là,
+  // et on relit son état seulement quand la situation change.
   useEffect(() => {
     refresh();
+    let was: boolean | null = null;
+    const t = setInterval(async () => {
+      const now = await invoke<boolean>("kobo_present");
+      if (was !== null && now !== was) {
+        if (now) setEjected(false);
+        refresh();
+      }
+      was = now;
+    }, 3000);
+    return () => clearInterval(t);
   }, []);
 
   return (
@@ -60,8 +85,9 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
               Cette liseuse ne peut pas être modifiée par Reliure (la sauvegarde reste possible) : {status.schema_problem}
             </div>
           )}
-          <p>
+          <p className="actions">
             <button onClick={save} disabled={saving}>{saving ? "Sauvegarde en cours…" : "Sauvegarder maintenant"}</button>
+            <button className="secondary" onClick={eject} disabled={saving}>Éjecter la liseuse</button>
           </p>
           {done && (
             <div className="good">
@@ -74,13 +100,16 @@ export default function Liseuse({ goTo }: { goTo: (p: PageId) => void }) {
       ) : (
         <>
           <span className="pill off">Liseuse non détectée</span>
+          {ejected && <div className="good">La liseuse est éjectée : tu peux la débrancher.</div>}
           <p>Branche ta liseuse en USB, puis appuie sur « Se connecter » sur son écran.</p>
         </>
       )}
       {error && <div className="warn">{error}</div>}
-      <p>
-        <button className="secondary" onClick={refresh} disabled={loading}>{loading ? "Recherche…" : "Chercher la liseuse"}</button>
-      </p>
+      {!status && (
+        <p>
+          <button className="secondary" onClick={refresh} disabled={loading}>{loading ? "Recherche…" : "Chercher la liseuse"}</button>
+        </p>
+      )}
     </>
   );
 }

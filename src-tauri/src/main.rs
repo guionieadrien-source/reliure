@@ -29,6 +29,23 @@ async fn backup_now() -> Result<BackupSummary, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// La liseuse est-elle branchée et connectée ? (test léger, sans copier la base)
+#[tauri::command]
+fn kobo_present() -> bool {
+    kobo::detect().is_some()
+}
+
+/// Éjecte proprement la liseuse.
+#[tauri::command]
+async fn eject_kobo() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let root = kobo::detect().ok_or("La liseuse n'est plus connectée.")?;
+        reliure_core::eject::eject(&root)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Historique des sauvegardes, la plus récente d'abord.
 #[tauri::command]
 fn list_backups() -> Vec<BackupSummary> {
@@ -43,7 +60,7 @@ fn backup_folder() -> String {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder])
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }
