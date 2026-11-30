@@ -42,7 +42,12 @@ export default function Restauration({ goTo }: { goTo: (p: PageId) => void }) {
   // Étape 2 : on attend que la liseuse soit rebranchée
   useEffect(() => {
     if (step !== 2) return;
-    const t = setInterval(async () => setPresent(await invoke<boolean>("kobo_present")), 2000);
+    const t = setInterval(async () => {
+      const p = await invoke<boolean>("kobo_present");
+      setPresent(p);
+      // Éjectée par un autre moyen (Finder, bouton de la liseuse…) : ça compte aussi.
+      if (!p) setEjected(true);
+    }, 2000);
     return () => clearInterval(t);
   }, [step]);
 
