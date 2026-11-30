@@ -5,6 +5,7 @@ import Bientot from "./pages/Bientot";
 import Restauration from "./pages/Restauration";
 import Bibliotheque from "./pages/Bibliotheque";
 import Notes from "./pages/Notes";
+import MiseAJour from "./MiseAJour";
 
 const MENU = [
   { id: "liseuse", label: "Ma liseuse", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M10 18h4" },
@@ -32,6 +33,7 @@ export default function App() {
         ))}
       </nav>
       <main>
+        <MiseAJour />
         {page === "liseuse" && <Liseuse goTo={setPage} />}
         {page === "sauvegardes" && <Sauvegardes goTo={setPage} />}
         {page === "restauration" && <Restauration goTo={setPage} />}

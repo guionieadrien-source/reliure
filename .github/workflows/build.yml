@@ -2,6 +2,9 @@ name: Construire Reliure
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -11,11 +14,9 @@ jobs:
           - os: macos-latest
             args: --target aarch64-apple-darwin
             target: aarch64-apple-darwin
-            nom: reliure-mac
           - os: windows-latest
             args: ""
             target: ""
-            nom: reliure-windows
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,13 +30,15 @@ jobs:
       - run: npm install
       - uses: tauri-apps/tauri-action@v0
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_SIGNING_IDENTITY: "-"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
+          tagName: v__VERSION__
+          releaseName: "Reliure v__VERSION__"
+          releaseBody: "Installe cette version, ou laisse Reliure te proposer la mise à jour."
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.nom }}
-          path: |
-            target/**/release/bundle/dmg/*.dmg
-            target/release/bundle/msi/*.msi
-            target/release/bundle/nsis/*.exe

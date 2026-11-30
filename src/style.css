@@ -46,3 +46,4 @@ button:disabled { opacity:.6; cursor:default; }
 .surligne { background:#F6E3A1; padding:4px 8px; border-radius:6px; display:inline; line-height:1.7; }
 .perso { margin-top:10px; font-style:italic; }
 .case { width:22px; height:22px; accent-color:var(--vert); flex-shrink:0; }
+.maj { display:flex; align-items:center; gap:16px; flex-wrap:wrap; background:#E3F0EA; color:#1E5B45; border-radius:12px; padding:10px 16px; margin-bottom:20px; }
