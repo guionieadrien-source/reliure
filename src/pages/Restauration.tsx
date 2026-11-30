@@ -66,8 +66,12 @@ export default function Restauration({ goTo }: { goTo: (p: PageId) => void }) {
     }
   }
   async function eject() {
-    const ok = await run(() => invoke("eject_kobo"));
-    if (ok !== null) {
+    // Tauri renvoie « null » quand la commande réussit sans valeur : on renvoie donc `true` nous-mêmes.
+    const ok = await run(async () => {
+      await invoke("eject_kobo");
+      return true;
+    });
+    if (ok) {
       setEjected(true);
       setPresent(false);
     }
