@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Liseuse from "./pages/Liseuse";
 import Sauvegardes from "./pages/Sauvegardes";
-import Bientot from "./pages/Bientot";
+import Reglages from "./pages/Reglages";
 import Restauration from "./pages/Restauration";
 import Bibliotheque from "./pages/Bibliotheque";
 import Notes from "./pages/Notes";
@@ -39,7 +39,7 @@ export default function App() {
         {page === "restauration" && <Restauration goTo={setPage} />}
         {page === "bibliotheque" && <Bibliotheque goTo={setPage} />}
         {page === "notes" && <Notes />}
-        {page === "reglages" && <Bientot titre="Réglages" />}
+        {page === "reglages" && <Reglages />}
       </main>
     </div>
   );
