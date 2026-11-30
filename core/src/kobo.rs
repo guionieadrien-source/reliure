@@ -3,6 +3,8 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub const BOOK_EXT: &[&str] = &["epub", "kepub", "pdf", "cbz", "cbr", "mobi", "fb2", "txt"];
+
 pub const DB_RELATIVE: &str = ".kobo/KoboReader.sqlite";
 
 /// Colonnes de `Bookmark` dont l'appli a besoin pour sauvegarder et restaurer.
@@ -53,6 +55,34 @@ fn list_subdirs(dir: &Path) -> Vec<PathBuf> {
         Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect(),
         Err(_) => vec![],
     }
+}
+
+/// Livres réellement présents sur la liseuse : (chemin relatif, chemin complet).
+/// Ignore les fichiers et dossiers cachés (dont les `._*` créés par macOS).
+pub fn iter_books(root: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.filter_map(|e| e.ok()) {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = e.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Some(ext) = path.extension().and_then(|x| x.to_str()) {
+                if BOOK_EXT.contains(&ext.to_lowercase().as_str()) {
+                    if let Ok(rel) = path.strip_prefix(root) {
+                        out.push((rel.to_path_buf(), path.clone()));
+                    }
+                }
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 /// Premier dossier contenant `.kobo/KoboReader.sqlite`.
@@ -128,15 +158,15 @@ pub fn read_status(root: &Path, tmp_dir: &Path) -> Result<KoboStatus, String> {
     let copy = copy_db_to_temp(root, tmp_dir)?;
     let con = Connection::open(&copy).map_err(|e| format!("Base illisible : {e}"))?;
     let schema = check_schema(&con);
-    let (books, highlights, notes, other) = if schema.is_ok() {
+    let books = iter_books(root).len() as i64;
+    let (highlights, notes, other) = if schema.is_ok() {
         (
-            count(&con, "SELECT COUNT(*) FROM content WHERE ContentType = 6"),
             count(&con, "SELECT COUNT(*) FROM Bookmark WHERE Type = 'highlight'"),
             count(&con, "SELECT COUNT(*) FROM Bookmark WHERE Type = 'note'"),
             count(&con, "SELECT COUNT(*) FROM Bookmark WHERE Type NOT IN ('highlight','note')"),
         )
     } else {
-        (0, 0, 0, 0)
+        (0, 0, 0)
     };
     let firmware = fs::read_to_string(root.join(".kobo").join("version"))
         .ok()
@@ -180,6 +210,11 @@ mod tests {
             }
         }
         fs::write(dir.join(".kobo/version"), "N0000,3.0.0,4.45.23655,x,y,z").unwrap();
+        fs::write(dir.join("a.epub"), b"livre a").unwrap();
+        fs::create_dir_all(dir.join("Dossier")).unwrap();
+        fs::write(dir.join("Dossier/b, c & d.kepub.epub"), b"livre b").unwrap();
+        fs::write(dir.join("._a.epub"), b"parasite").unwrap();
+        fs::write(dir.join("notes.docx"), b"pas un livre").unwrap();
     }
 
     const FULL: &[&str] = &["BookmarkID", "VolumeID", "ContentID", "Text", "Annotation", "DateCreated", "Type"];

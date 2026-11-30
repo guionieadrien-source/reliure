@@ -11,3 +11,16 @@ h1 { font-family:Fraunces,serif; font-weight:600; font-size:34px; margin:0 0 8px
 .card b { display:block; font-family:Fraunces,serif; font-size:34px; color:var(--vert); }
 button { min-height:44px; padding:0 22px; border-radius:12px; border:0; background:var(--vert); color:#fff; font-size:16px; font-weight:600; cursor:pointer; }
 .warn { background:#F3E6C8; border-radius:12px; padding:14px 18px; margin-top:16px; }
+.layout { display:flex; min-height:100vh; }
+.sidebar { width:240px; padding:28px 16px; border-right:1px solid #E7E1D4; background:#F3EFE6; display:flex; flex-direction:column; gap:4px; }
+.logo { font-family:Fraunces,serif; font-size:26px; color:var(--vert); padding:0 12px 20px; }
+.nav { display:flex; align-items:center; gap:12px; min-height:44px; padding:0 12px; border-radius:12px; background:transparent; color:var(--encre); font-weight:500; text-align:left; }
+.nav.active { background:var(--vert); color:#fff; }
+.layout main { flex:1; margin:0; }
+.big { font-family:Fraunces,serif; font-weight:600; font-size:22px; margin:20px 0 0; }
+.soft { color:#7A7264; }
+.good { background:#E3F0EA; color:#1E5B45; border-radius:12px; padding:14px 18px; margin-top:12px; }
+.good a { text-decoration:underline; cursor:pointer; }
+button.secondary { background:#fff; color:var(--vert); border:1px solid var(--vert); }
+button:disabled { opacity:.6; cursor:default; }
+.row { background:#fff; border:1px solid #E7E1D4; border-radius:14px; padding:16px 20px; margin:10px 0; }

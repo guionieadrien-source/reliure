@@ -1,63 +1,40 @@
-import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
+import Liseuse from "./pages/Liseuse";
+import Sauvegardes from "./pages/Sauvegardes";
+import Bientot from "./pages/Bientot";
 
-type Status = {
-  root: string;
-  books: number;
-  highlights: number;
-  notes: number;
-  other_marks: number;
-  firmware: string | null;
-  schema_ok: boolean;
-  schema_problem: string | null;
-};
+const MENU = [
+  { id: "liseuse", label: "Ma liseuse", icon: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M10 18h4" },
+  { id: "bibliotheque", label: "Bibliothèque", icon: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M4 21V5" },
+  { id: "notes", label: "Notes et surlignages", icon: "M4 20h4L19 9l-4-4L4 16z M13 7l4 4" },
+  { id: "sauvegardes", label: "Sauvegardes", icon: "M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 8.5 4.5 4.5 0 0 1 17.5 18z" },
+  { id: "reglages", label: "Réglages", icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3" },
+] as const;
+
+export type PageId = (typeof MENU)[number]["id"];
 
 export default function App() {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function refresh() {
-    setLoading(true);
-    setError(null);
-    try {
-      setStatus(await invoke<Status | null>("kobo_status"));
-    } catch (e) {
-      setError(String(e));
-      setStatus(null);
-    }
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
-
+  const [page, setPage] = useState<PageId>("liseuse");
   return (
-    <main>
-      <h1>Ma liseuse</h1>
-      {status ? (
-        <>
-          <span className="pill ok">Kobo connectée</span>
-          <div className="cards">
-            <div className="card"><b>{status.books}</b>livres</div>
-            <div className="card"><b>{status.highlights + status.notes}</b>surlignages et notes</div>
-            <div className="card"><b>{status.firmware ?? "?"}</b>version de la liseuse</div>
-          </div>
-          {!status.schema_ok && (
-            <div className="warn">
-              Cette liseuse ne peut pas être modifiée par Reliure : {status.schema_problem}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <span className="pill off">Liseuse non détectée</span>
-          <p>Branche ta liseuse en USB, puis appuie sur « Se connecter » sur son écran.</p>
-        </>
-      )}
-      {error && <div className="warn">{error}</div>}
-      <p><button onClick={refresh} disabled={loading}>{loading ? "Recherche…" : "Chercher la liseuse"}</button></p>
-    </main>
+    <div className="layout">
+      <nav className="sidebar">
+        <div className="logo">Reliure</div>
+        {MENU.map((m) => (
+          <button key={m.id} className={"nav" + (page === m.id ? " active" : "")} onClick={() => setPage(m.id)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d={m.icon} />
+            </svg>
+            {m.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {page === "liseuse" && <Liseuse goTo={setPage} />}
+        {page === "sauvegardes" && <Sauvegardes />}
+        {page === "bibliotheque" && <Bientot titre="Bibliothèque" />}
+        {page === "notes" && <Bientot titre="Notes et surlignages" />}
+        {page === "reglages" && <Bientot titre="Réglages" />}
+      </main>
+    </div>
   );
 }
