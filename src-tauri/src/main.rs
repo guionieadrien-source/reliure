@@ -188,12 +188,22 @@ fn folder_delete(name: String) -> Result<(), String> {
     reliure_core::meta::delete_folder(&backup::default_backup_root(), &name)
 }
 
+#[tauri::command]
+async fn library_delete(rels: Vec<String>, from_kobo: bool) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let k = kobo::detect();
+        library::delete_books(k.as_deref(), &backup::default_backup_root(), &rels, from_kobo)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder, library_import, library_send, library_folders, library_set_book, folder_create, folder_rename, folder_delete])
+        .invoke_handler(tauri::generate_handler![kobo_status, backup_now, list_backups, backup_folder, kobo_present, eject_kobo, restore_plan_books, restore_apply_books, restore_plan_notes, restore_apply_notes, library_list, library_notes, library_export, open_folder, library_import, library_send, library_folders, library_set_book, folder_create, folder_rename, folder_delete, library_delete])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Reliure");
 }

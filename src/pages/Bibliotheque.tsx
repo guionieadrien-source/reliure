@@ -32,6 +32,7 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
   const [fDossier, setFDossier] = useState("");
   const [nouveau, setNouveau] = useState<string | null>(null);
   const [renom, setRenom] = useState<string | null>(null);
+  const [supprRel, setSupprRel] = useState<string | null>(null);
 
   function reload() {
     invoke<LibBook[]>("library_list").then(setBooks);
@@ -183,6 +184,22 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
           <button onClick={async () => { if (await action("library_set_book", { rel: b.rel, title: fTitre, author: fAuteur, folder: fDossier })) setEditRel(null); }}>Enregistrer</button>{" "}
           <button className="secondary" onClick={() => setEditRel(null)}>Annuler</button>
         </div>
+      ) : supprRel === b.rel ? (
+        <div className="row livre" key={b.rel} style={{ display: "block" }}>
+          <p><strong>Supprimer « {b.title} » ?</strong></p>
+          {b.on_kobo === true ? (
+            <p className="soft">Le livre sera supprimé de ta liseuse et de Reliure. Ses notes et surlignages déjà sauvegardés restent dans tes sauvegardes. Sur la liseuse, ceux qui n'ont pas été sauvegardés sont perdus : fais une sauvegarde avant si tu n'es pas sûr.</p>
+          ) : (
+            <p className="soft">
+              Le livre sera supprimé de Reliure. Tes notes sauvegardées restent dans tes sauvegardes.
+              {b.on_kobo === null && " La liseuse n'est pas branchée : s'il y est encore, il reviendra à la prochaine sauvegarde."}
+            </p>
+          )}
+          <button onClick={async () => { if (await action("library_delete", { rels: [b.rel], fromKobo: b.on_kobo === true })) { setSupprRel(null); setMsg(`« ${b.title} » supprimé.`); } }}>
+            {b.on_kobo === true ? "Supprimer de la liseuse et de Reliure" : "Supprimer de Reliure"}
+          </button>{" "}
+          <button className="secondary" onClick={() => setSupprRel(null)}>Annuler</button>
+        </div>
       ) : (
         <div className="row livre" key={b.rel}>
           {b.on_kobo === false && (
@@ -194,6 +211,7 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
           </div>
           <div className="droite">
             <a className="lien" onClick={() => ouvrirEdition(b)}>Modifier</a>
+            <a className="lien" onClick={() => setSupprRel(b.rel)}>Supprimer</a>
             {etat(b) && <span className="soft">{etat(b)}</span>}
             {b.notes > 0 && <span className="soft">{b.notes} note(s)</span>}
             {b.on_kobo === true && <span className="pill ok">Sur la liseuse</span>}

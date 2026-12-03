@@ -39,6 +39,10 @@ pub fn load(backup_root: &Path) -> LibMeta {
         .unwrap_or_default()
 }
 
+pub fn save_all(backup_root: &Path, m: &LibMeta) -> Result<(), String> {
+    save(backup_root, m)
+}
+
 fn save(backup_root: &Path, m: &LibMeta) -> Result<(), String> {
     fs::create_dir_all(backup_root).map_err(|e| e.to_string())?;
     let json = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;

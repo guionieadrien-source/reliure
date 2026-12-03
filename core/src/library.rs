@@ -252,6 +252,47 @@ pub fn send_books(kobo_root: &Path, backup_root: &Path, rels: &[String]) -> Resu
     Ok(n)
 }
 
+/// Supprime des livres de la bibliothèque de Reliure (copie sauvegardée) et, si demandé, de la liseuse.
+/// Les notes déjà sauvegardées ne sont jamais touchées. Renvoie le nombre de livres supprimés de Reliure.
+pub fn delete_books(kobo_root: Option<&Path>, backup_root: &Path, rels: &[String], from_kobo: bool) -> Result<usize, String> {
+    if from_kobo && kobo_root.is_none() {
+        return Err("Branche la liseuse (touche « Se connecter ») pour supprimer aussi dessus.".into());
+    }
+    let mirror = backup_root.join("livres");
+    let mut meta = crate::meta::load(backup_root);
+    let mut n = 0;
+    for rel in rels {
+        let rp = Path::new(rel);
+        if rp.is_absolute() || rp.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err(format!("Chemin refusé : {rel}"));
+        }
+        if from_kobo {
+            if let Some(k) = kobo_root {
+                let f = k.join(rp);
+                if f.is_file() {
+                    fs::remove_file(&f).map_err(|e| format!("Suppression sur la liseuse impossible ({rel}) : {e}"))?;
+                }
+            }
+        }
+        let m = mirror.join(rp);
+        if m.is_file() {
+            fs::remove_file(&m).map_err(|e| format!("Suppression de {rel} impossible : {e}"))?;
+            n += 1;
+            // nettoie les sous-dossiers devenus vides (sans jamais toucher au dossier « livres » lui-même)
+            let mut dir = m.parent().map(Path::to_path_buf);
+            while let Some(d) = dir {
+                if d == mirror || !d.starts_with(&mirror) || fs::remove_dir(&d).is_err() {
+                    break;
+                }
+                dir = d.parent().map(Path::to_path_buf);
+            }
+        }
+        meta.books.remove(rel.as_str());
+    }
+    crate::meta::save_all(backup_root, &meta)?;
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,5 +377,27 @@ mod tests {
         assert_eq!(fs::read(k.join("Nouveau, livre & co.epub")).unwrap(), b"modifie sur la liseuse");
         // Chemin dangereux refusé
         assert!(send_books(&k, &b, &["../evil.epub".to_string()]).is_err());
+    }
+
+    #[test]
+    fn suppression_reliure_et_liseuse() {
+        let d = tempdir().unwrap();
+        let (kobo, bk) = (d.path().join("k"), d.path().join("b"));
+        fs::create_dir_all(kobo.join("Doss")).unwrap();
+        fs::create_dir_all(bk.join("livres/Doss")).unwrap();
+        fs::write(kobo.join("Doss/x.epub"), b"x").unwrap();
+        fs::write(bk.join("livres/Doss/x.epub"), b"x").unwrap();
+        fs::write(kobo.join("y.epub"), b"y").unwrap();
+        fs::write(bk.join("livres/y.epub"), b"y").unwrap();
+        // Reliure seulement : la liseuse garde le livre
+        assert_eq!(delete_books(Some(&kobo), &bk, &["y.epub".into()], false).unwrap(), 1);
+        assert!(kobo.join("y.epub").is_file() && !bk.join("livres/y.epub").exists());
+        // Reliure + liseuse, sous-dossier vide nettoyé
+        assert_eq!(delete_books(Some(&kobo), &bk, &["Doss/x.epub".into()], true).unwrap(), 1);
+        assert!(!kobo.join("Doss/x.epub").exists() && !bk.join("livres/Doss").exists() && bk.join("livres").is_dir());
+        // sans liseuse : refusé ; chemin dangereux : refusé
+        assert!(delete_books(None, &bk, &["z.epub".into()], true).is_err());
+        assert!(delete_books(Some(&kobo), &bk, &["../k/y.epub".into()], false).is_err());
+        assert!(kobo.join("y.epub").is_file());
     }
 }
