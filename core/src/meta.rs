@@ -15,6 +15,9 @@ pub struct BookMeta {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// Date d'ajout (secondes Unix) pour les livres importés dans Reliure : sert à les mettre en avant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<u64>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
@@ -63,11 +66,25 @@ pub fn set_book(backup_root: &Path, rel: &str, title: &str, author: &str, folder
             return Err("Ce dossier n'existe pas.".into());
         }
     }
-    let bm = BookMeta { title: clean(title), author: clean(author), folder };
+    let added = m.books.get(rel).and_then(|b| b.added);
+    let bm = BookMeta { title: clean(title), author: clean(author), folder, added };
     if bm == BookMeta::default() {
         m.books.remove(rel);
     } else {
         m.books.insert(rel.to_string(), bm);
+    }
+    save(backup_root, &m)
+}
+
+/// Note les livres qui viennent d'être importés (pour les mettre en avant dans la Bibliothèque).
+pub fn mark_added(backup_root: &Path, rels: &[String]) -> Result<(), String> {
+    let mut m = load(backup_root);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    for r in rels {
+        m.books.entry(r.clone()).or_default().added = Some(now);
     }
     save(backup_root, &m)
 }
@@ -131,7 +148,9 @@ mod tests {
         let m = load(r);
         assert!(m.folders.is_empty());
         assert_eq!(m.books["a.epub"].folder, None);
+        mark_added(r, &["a.epub".to_string()]).unwrap();
         set_book(r, "a.epub", "", "", "").unwrap();
-        assert!(load(r).books.is_empty());
+        assert!(load(r).books["a.epub"].added.is_some()); // la date d'ajout survit aux modifications
+        delete_folder(r, "Inconnu").unwrap();
     }
 }

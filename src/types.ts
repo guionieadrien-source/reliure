@@ -42,5 +42,6 @@ export type LibBook = {
   percent: number | null;
   author: string | null;
   folder: string | null;
+  added: number | null;
 };
 export type NoteItem = { kind: string; text: string; annotation: string; date: string };

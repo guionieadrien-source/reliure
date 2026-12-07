@@ -23,6 +23,8 @@ pub struct LibBook {
     pub percent: Option<i64>,
     pub author: Option<String>,
     pub folder: Option<String>,
+    /// Date d'ajout dans Reliure (secondes Unix), pour les livres importés.
+    pub added: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -92,6 +94,7 @@ pub fn list_library(backup_root: &Path, kobo_root: Option<&Path>) -> Vec<LibBook
                 title: bm.title.clone().or_else(|| titles.get(&vol).cloned().filter(|t| !t.trim().is_empty())).unwrap_or_else(|| stem(&rel_s)),
                 author: bm.author.clone(),
                 folder: bm.folder.clone(),
+                added: bm.added,
                 size: fs::metadata(&full).map(|m| m.len()).unwrap_or(0),
                 on_kobo: kobo_root.map(|k| k.join(&rel).is_file()),
                 notes: per_book.get(&vol).copied().unwrap_or(0),
@@ -211,6 +214,7 @@ pub fn import_books(backup_root: &Path, sources: &[PathBuf]) -> Result<ImportRep
         fs::copy(src, &dst).map_err(|e| format!("Copie de {name} impossible : {e}"))?;
         rep.imported.push(dst.file_name().unwrap().to_string_lossy().to_string());
     }
+    crate::meta::mark_added(backup_root, &rep.imported)?;
     Ok(rep)
 }
 

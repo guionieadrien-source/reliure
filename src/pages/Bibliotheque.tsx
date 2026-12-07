@@ -5,7 +5,7 @@ import type { LibBook } from "../types";
 import type { PageId } from "../App";
 
 type Rapport = { imported: string[]; skipped: string[] };
-type Filtre = "tous" | "nonlus" | "encours" | "lus" | "notes" | "seulement";
+type Filtre = "tous" | "nouveaux" | "nonlus" | "encours" | "lus" | "notes" | "seulement";
 
 function etat(b: LibBook): string | null {
   if (b.read_status === 2) return "Lu";
@@ -104,7 +104,10 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
   }
 
   const connected = books?.some((b) => b.on_kobo !== null) ?? false;
+  const estNouveau = (b: LibBook) => b.added !== null && b.on_kobo === false;
+  const nouveaux = (books ?? []).filter(estNouveau);
   const shown = (books ?? []).filter((b) => {
+    if (filtre === "nouveaux") return estNouveau(b);
     if (dossier !== null && (b.folder ?? "") !== dossier) return false;
     if (q && !(b.title + " " + (b.author ?? "") + " " + b.rel).toLowerCase().includes(q.toLowerCase())) return false;
     if (filtre === "nonlus") return b.read_status === 0;
@@ -113,7 +116,7 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
     if (filtre === "notes") return b.notes > 0;
     if (filtre === "seulement") return b.on_kobo === false;
     return true;
-  });
+  }).sort((a, b) => Number(estNouveau(b)) - Number(estNouveau(a)) || (estNouveau(a) && estNouveau(b) ? (b.added ?? 0) - (a.added ?? 0) : 0));
 
   return (
     <>
@@ -127,9 +130,15 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
       </p>
       {msg && <div className="good">{msg}</div>}
       {error && <div className="warn">{error}</div>}
+      {nouveaux.length > 0 && (
+        <div className="good">
+          <strong>{nouveaux.length} nouveau(x) livre(s) prêt(s) à envoyer sur la liseuse.</strong>{" "}
+          <button onClick={() => { setFiltre("nouveaux"); setChoisis(new Set(nouveaux.map((b) => b.rel))); setConfirm(false); }}>Les cocher pour l'envoi</button>
+        </div>
+      )}
       <input className="search" placeholder="Chercher un titre…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="steps">
-        {([["tous", "Tous"], ["nonlus", "Non lus"], ["encours", "En cours"], ["lus", "Lus"], ["notes", "Avec des notes"], ["seulement", "Sauvegardés seulement"]] as const).map(([id, label]) => (
+        {([["tous", "Tous"], ["nouveaux", "Nouveaux"], ["nonlus", "Non lus"], ["encours", "En cours"], ["lus", "Lus"], ["notes", "Avec des notes"], ["seulement", "Sauvegardés seulement"]] as const).map(([id, label]) => (
           <button key={id} className={"chip" + (filtre === id ? " on" : "")} onClick={() => setFiltre(id)}>{label}</button>
         ))}
       </div>
@@ -215,7 +224,8 @@ export default function Bibliotheque({ goTo }: { goTo: (p: PageId) => void }) {
             {etat(b) && <span className="soft">{etat(b)}</span>}
             {b.notes > 0 && <span className="soft">{b.notes} note(s)</span>}
             {b.on_kobo === true && <span className="pill ok">Sur la liseuse</span>}
-            {b.on_kobo === false && <span className="pill off">Sauvegardé seulement</span>}
+            {estNouveau(b) && <span className="pill ok">Nouveau</span>}
+            {b.on_kobo === false && !estNouveau(b) && <span className="pill off">Sauvegardé seulement</span>}
           </div>
         </div>
       ))}
